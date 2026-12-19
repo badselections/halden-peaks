@@ -38,7 +38,7 @@ body{font-family:var(--sans);-webkit-font-smoothing:antialiased}
 #ui a,#ui button{pointer-events:auto}
 .ld{opacity:0}
 .ready .ld{opacity:1}
-#scroller{height:1040vh}
+#scroller{height:620vh}
 
 /* util row */
 .util{top:calc(10*var(--u));left:calc(64*var(--u));right:calc(56*var(--u));display:flex;justify-content:space-between;align-items:center;font-size:calc(11*var(--u));letter-spacing:.28em;font-weight:500;text-transform:uppercase}
@@ -189,6 +189,8 @@ a.round i{display:block;width:calc(18*var(--u));height:calc(2*var(--u));backgrou
   .fcta{left:calc(20*var(--m));right:auto;top:calc(330*var(--m));bottom:auto;flex-wrap:wrap}
   .fcta a{height:calc(40*var(--m));padding:0 calc(14*var(--m));font-size:calc(10*var(--m))}
   #trace{width:calc(3*var(--m));margin-left:calc(-1.5*var(--m))}
+  .tag span{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(22,32,66,.72)}
+  .layer{will-change:auto}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 </style>
@@ -321,8 +323,9 @@ const CLIPS = [
   'hf_20261213_161940_0dd76633-2a94-49d9-abfc-fe0b5823d9f6.mp4'  // 4 L48 -> rooftop
 ].map(f => CDN + f);
 const USE_IMG_PROXY = true; // false = load stills directly (e.g. files inside your repo)
+const IMG_W = Math.min(innerWidth, innerHeight) < 820 ? 1800 : 2400; // smaller stills on phones = less memory
 const IMG = u => USE_IMG_PROXY
-  ? 'https://images.higgs.ai/?default=1&output=webp&url=' + encodeURIComponent(u) + '&w=2400&q=85'
+  ? 'https://images.higgs.ai/?default=1&output=webp&url=' + encodeURIComponent(u) + '&w=' + IMG_W + '&q=85'
   : u;
 const IMG_AR = 2688 / 1520;
 const TAGS = [
@@ -396,13 +399,13 @@ function resize() {
   stage.style.setProperty('--iw', iw + 'px');
   stage.style.setProperty('--ih', ih + 'px');
   small = matchMedia(MQ).matches;
-  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const dpr = small ? 1 : Math.min(devicePixelRatio || 1, 1.5); // frames are 1280-1600px wide anyway
   const cw = Math.round(W * dpr), ch = Math.round(H * dpr);
   if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; needDraw = true; }
   measureTags();
 }
 resize();
-addEventListener('resize', resize);
+addEventListener('resize', () => { resize(); resized = true; });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(measureTags);
 
 /* ---------- scroll -> time ---------- */
@@ -440,10 +443,10 @@ function renderLayers(t) {
     const p = LV[k];
     p[0] = op; p[1] = sc; p[2] = px; p[3] = py;
     const hidden = op <= .001;
-    if (hidden) { if (el.style.visibility !== 'hidden') { el.style.visibility = 'hidden'; el.style.opacity = 0; } return; }
-    el.style.visibility = 'visible';
-    el.style.opacity = op;
-    el.style.transform = `translate(${px * W}px,${py * H}px) scale(${sc})`;
+    if (hidden) { css(el, 'visibility', 'hidden'); css(el, 'opacity', 0); return; }
+    css(el, 'visibility', 'visible');
+    css(el, 'opacity', op.toFixed(3));
+    css(el, 'transform', `translate3d(${(px * W).toFixed(1)}px,${(py * H).toFixed(1)}px,0) scale(${sc.toFixed(4)})`);
   });
 }
 function mapPoint(k, u, v, flat) {
@@ -591,7 +594,7 @@ const cache = new Map(), pending = new Set();
 let bmInflight = 0, lastBmp = null, lastClip = -1;
 const keyOf = (c, i) => c * 1000 + i;
 function trim() {
-  const cap = small ? 40 : 70;
+  const cap = small ? 24 : 70;
   while (cache.size > cap) {
     const [k, v] = cache.entries().next().value;
     cache.delete(k);
@@ -642,7 +645,7 @@ function request(shown, tg) {
     const tn = clips[tg[0]].n;
     for (let j = tg[1] - 12; j <= tg[1] + 12; j++) if (j >= 0 && j < tn) list.push([tg[0], j]);
   }
-  const cap = (small ? 40 : 70) - 8;
+  const cap = (small ? 24 : 70) - 6;
   for (let k = 0; k < list.length && k < cap && bmInflight < 6; k++) want(list[k][0], list[k][1]);
 }
 function drawFlight(fr) {
@@ -688,6 +691,7 @@ function roll(r, text, dir, cls) {
 const rLab = roller($('#railLab')), rSm = roller($('#cSm')), rNum = roller(cNum);
 let railIdx = -1, prevL = 0;
 
+const css = (el, p, v) => { v = String(v); const c = el._c || (el._c = {}); if (c[p] !== v) { c[p] = v; el.style[p] = v; } };
 const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 const setOp = (el, on) => { const v = on ? '1' : '0'; if (el.style.opacity !== v) el.style.opacity = v; };
 function level(t) {
@@ -699,7 +703,7 @@ function level(t) {
 }
 
 /* ---------- per-frame render ---------- */
-let introAt = null, flightOn = false;
+let introAt = null, flightOn = false, lastT = -1, resized = true;
 function render(t, now) {
   renderLayers(t);
 
@@ -709,31 +713,31 @@ function render(t, now) {
   if (fr) request(fr, frameAt(target));
   if (cop > 0 && fr) { if (!drawFlight(fr)) cop = 0; }
   else if (t < 1.2) { const f0 = frameAt(1.2); if (f0) request(f0, f0); }
-  cv.style.opacity = cop;
+  css(cv, 'opacity', cop.toFixed(3));
   flightOn = cop >= 1;
 
   // hero, dots, explore
   const ie = introAt === null ? 0 : 1 - (1 - clamp((now - introAt - 450) / 900)) ** 3;
   const hk = clamp((t - 1.2) / .45);
   const blur = hk > 0 ? `blur(${8 * hk}px)` : 'none';
-  hero.style.opacity = 1 - hk;
-  hero.style.filter = blur;
-  hero.style.transform = `translateY(${-30 * hk}px)`;
+  css(hero, 'opacity', (1 - hk).toFixed(3));
+  css(hero, 'filter', blur);
+  css(hero, 'transform', `translateY(${(-30 * hk).toFixed(1)}px)`);
   for (const el of [dots, explore]) {
-    el.style.opacity = (1 - hk) * ie;
-    el.style.filter = blur;
-    el.style.transform = `translateY(${-30 * hk + (1 - ie) * 16}px)`;
+    css(el, 'opacity', ((1 - hk) * ie).toFixed(3));
+    css(el, 'filter', blur);
+    css(el, 'transform', `translateY(${(-30 * hk + (1 - ie) * 16).toFixed(1)}px)`);
   }
-  explore.style.pointerEvents = hk > .5 || ie < .5 ? 'none' : '';
+  css(explore, 'pointerEvents', hk > .5 || ie < .5 ? 'none' : 'auto');
 
   // counter
   const summit = t >= 8.1;
   roll(rSm, summit ? 'SUMMIT LEVEL' : 'VALLEY LEVEL', summit ? 1 : -1);
   counter.classList.toggle('big-on', t >= 1.7);
   const L = level(t);
-  if (L === 0) { setText(cWord, 'GROUND FLOOR'); cNum.style.display = 'none'; }
+  if (L === 0) { setText(cWord, 'GROUND FLOOR'); css(cNum, 'display', 'none'); }
   else {
-    setText(cWord, 'LEVEL'); cNum.style.display = '';
+    setText(cWord, 'LEVEL'); css(cNum, 'display', 'block');
     roll(rNum, String(L).padStart(2, '0'), L >= prevL ? 1 : -1);
   }
   prevL = L;
@@ -759,7 +763,7 @@ function render(t, now) {
   setOp(resi, t >= 5.6 && t < 8.1);
   setOp(tl, t >= 5.6 && t < 9.25);
   const f = clamp((t - 5.6) / 3.65);
-  scrub.style.left = nowEl.style.left = f * 100 + '%';
+  css(scrub, 'left', (f * 100).toFixed(2) + '%'); css(nowEl, 'left', (f * 100).toFixed(2) + '%');
   const mins = 16 * 60 + Math.round(f * 270);
   const phase = t < 7.0 ? 'GOLDEN HOUR' : t < 8.2 ? 'SUNSET' : 'DINING';
   setText(nowEl, String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0') + ' · ' + phase);
@@ -773,8 +777,8 @@ function render(t, now) {
       let [x, y] = mapPoint(g.k, g.u, g.v, flightOn && g.k >= 1 && g.k <= 5);
       const hw = g.w / 2;
       x = clamp(x, hw + 8, Math.max(hw + 8, W - hw - 8));
-      g.el.style.left = x + 'px';
-      g.el.style.top = y + 'px';
+      css(g.el, 'left', x.toFixed(1) + 'px');
+      css(g.el, 'top', y.toFixed(1) + 'px');
     }
   }
 
@@ -786,22 +790,27 @@ function render(t, now) {
     const [x, y0] = mapPoint(6, TRACE.u, TRACE.v0);
     const [, y1] = mapPoint(6, TRACE.u, TRACE.v1);
     const tk = clamp((t - 9.5) / .5);
-    trace.style.left = x + 'px';
-    trace.style.top = y0 + 'px';
-    trace.style.height = Math.max(0, y1 - y0) + 'px';
-    trace.style.transform = `scaleY(${ease(tk)})`;
-    trace.style.opacity = Math.min(1, 3 * tk);
-  } else trace.style.opacity = 0;
+    css(trace, 'left', x.toFixed(1) + 'px');
+    css(trace, 'top', y0.toFixed(1) + 'px');
+    css(trace, 'height', Math.max(0, y1 - y0).toFixed(1) + 'px');
+    css(trace, 'transform', `scaleY(${ease(tk).toFixed(4)})`);
+    css(trace, 'opacity', Math.min(1, 3 * tk).toFixed(3));
+  } else css(trace, 'opacity', 0);
 }
 
 function loop(now) {
   readTarget();
   if (reduce) cur = target;
   else {
-    cur += (target - cur) * 0.085;
+    cur += (target - cur) * 0.16;
     if (Math.abs(target - cur) < 0.0005) cur = target;
   }
-  render(cur, now);
+  const settled = introAt !== null && now - introAt > 1500;
+  if (cur !== lastT || !settled || resized) { render(cur, now); lastT = cur; resized = false; }
+  else {
+    const fr = frameAt(cur);
+    if (fr) { request(fr, fr); if (needDraw && flightOn) drawFlight(fr); }
+  }
   requestAnimationFrame(loop);
 }
 
