@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400..900&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@100..900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap">
 <style>
 :root{
   --navy:#294477;--peri:#475787;--lav:#b9acd8;--snow:#e8e7ee;--ink:#1f2f5c;
@@ -138,6 +139,14 @@ a.round i{display:block;width:calc(18*var(--u));height:calc(2*var(--u));backgrou
 .fin>.fx:nth-child(3){transition-delay:.16s}
 .fin>.fx:nth-child(4){transition-delay:.24s}
 .fcta.fx{transition-delay:.32s}
+.fin>.fx:nth-child(5){transition-delay:.3s}
+/* price per night */
+.price{direction:ltr;display:inline-flex;align-items:baseline;gap:calc(9*var(--u));white-space:nowrap;background:rgba(22,32,66,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.35);padding:calc(7*var(--u)) calc(14*var(--u))}
+.price .pn{font-size:calc(11*var(--u));letter-spacing:.22em;font-weight:600;text-transform:uppercase}
+.price b{font-family:var(--serif);font-weight:400;font-size:calc(22*var(--u));line-height:1;letter-spacing:.01em}
+.price bdi{font-family:"IBM Plex Sans Arabic",var(--sans);font-size:calc(13*var(--u));font-weight:500}
+#price{left:50%;bottom:calc(92*var(--u));transform:translateX(-50%);opacity:0;transition:opacity .5s}
+.fin .price{display:flex;width:max-content;margin-top:calc(18*var(--u))}
 .fin,.fcta{pointer-events:none}
 #ui #finale:not(.fin-on) a{pointer-events:none}
 
@@ -183,6 +192,12 @@ a.round i{display:block;width:calc(18*var(--u));height:calc(2*var(--u));backgrou
   .tag.show i{height:calc(30*var(--m))}
   .tag b{width:calc(6*var(--m));height:calc(6*var(--m))}
   .resi{bottom:calc(188*var(--m));font-size:calc(10*var(--m))}
+  .price{gap:calc(7*var(--m));padding:calc(6*var(--m)) calc(11*var(--m));-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(22,32,66,.72)}
+  .price .pn{font-size:calc(9*var(--m))}
+  .price b{font-size:calc(18*var(--m))}
+  .price bdi{font-size:calc(11*var(--m))}
+  #price{bottom:calc(210*var(--m))}
+  .fin .price{margin-top:calc(14*var(--m))}
   .tl{left:calc(20*var(--m));right:calc(20*var(--m));bottom:calc(116*var(--m))}
   .tl .tt{font-size:calc(9*var(--m))}
   #now{font-size:calc(10*var(--m))}
@@ -264,6 +279,7 @@ a.round i{display:block;width:calc(18*var(--u));height:calc(2*var(--u));backgrou
 
   <div class="dashes" id="dashes"><i class="on"></i><i></i><i></i><i></i><i></i></div>
   <div class="resi" id="resi">THREE-BEDROOM RESIDENCE</div>
+  <div class="price" id="price"><span class="pn">Per Night</span><b id="priceN">1200</b><bdi>ريال سعودي</bdi></div>
 
   <div class="tl" id="tl">
     <div class="ln"></div>
@@ -283,6 +299,7 @@ a.round i{display:block;width:calc(18*var(--u));height:calc(2*var(--u));backgrou
       <h2 class="h1 fx">WAKE ABOVE<br>THE CLOUDS.</h2>
       <p class="fx">Forty-eight floors of timber, glass and alpine light.</p>
       <a class="pv fx" href="#">BOOK A PRIVATE VIEWING</a>
+      <div class="price fx" id="priceFin"><span class="pn">Per Night</span><b id="priceFinN">3500</b><bdi>ريال سعودي</bdi></div>
     </div>
     <div class="fcta fx">
       <a class="solid" href="#">EXPLORE THE CHALETS</a>
@@ -340,6 +357,14 @@ const TAGS = [
   ['PRIVATE DINING',      5, .84,  .62, 8.8,  9.02]
 ];
 const TRACE = { u: .7715, v0: .17, v1: .875 };
+// أسعار الليلة لكل طابق (ريال سعودي) — [من t, إلى t, السعر]
+const PRICES = [
+  [5.6, 6.9, 1200],   // 32 · RESIDENCE
+  [6.9, 8.3, 2400]    // 48 · PANORAMIC RESIDENCE
+];
+const PRICE_SUMMIT = 3500; // سعر القمة في النهاية
+// نقاط التوقف: الصفحة تثبت عند هذي اللحظات من الرحلة (t من 0 إلى 10)
+const STOP_TIMES = [0, 2.42, 4.15, 6.15, 7.8, 8.88, 10];
 /* ================================================================ */
 
 const T_END = 10;
@@ -370,6 +395,8 @@ const counter = $('#counter'), cWord = $('#cWord'), cNum = $('#cNum');
 const info = $('#info'), infoT = $('#infoT'), dashes = $('#dashes'), dashEls = [...dashes.children];
 const stat = $('#stat'), resi = $('#resi'), tl = $('#tl'), scrub = $('#scrub'), nowEl = $('#now');
 const finale = $('#finale');
+const priceEl = $('#price'), priceN = $('#priceN');
+$('#priceFinN').textContent = PRICE_SUMMIT;
 
 /* ---------- stills ---------- */
 imgs.forEach((img, k) => {
@@ -761,6 +788,13 @@ function render(t, now) {
   // stat, residence caption, timeline
   stat.classList.toggle('show', t >= 4.75 && t < 5.6);
   setOp(resi, t >= 5.6 && t < 8.1);
+  let pr = 0;
+  for (const [a, b, v] of PRICES) if (t >= a && t < b) pr = v;
+  setOp(priceEl, pr > 0);
+  if (pr > 0 && priceN.textContent !== String(pr)) {
+    priceN.textContent = pr;
+    if (!reduce && priceN.animate) priceN.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
   setOp(tl, t >= 5.6 && t < 9.25);
   const f = clamp((t - 5.6) / 3.65);
   css(scrub, 'left', (f * 100).toFixed(2) + '%'); css(nowEl, 'left', (f * 100).toFixed(2) + '%');
@@ -813,6 +847,55 @@ function loop(now) {
   }
   requestAnimationFrame(loop);
 }
+
+/* ---------- floor stops: settle softly on the next floor ---------- */
+let snapRun = 0, snapTimer = 0, touching = false, lastY = scrollY, dir = 0;
+const scrollMax = () => (document.documentElement.scrollHeight - innerHeight) * 0.96;
+function pickStop() {
+  readTarget();
+  const t = target, S = STOP_TIMES;
+  let i = 0;
+  while (i < S.length - 1 && S[i + 1] <= t) i++;
+  const a = S[i], b = S[Math.min(i + 1, S.length - 1)];
+  if (a === b || t <= a) return a;
+  const f = (t - a) / (b - a);
+  if (dir > 0) return f > .03 ? b : a;   // any real push forward -> next floor
+  if (dir < 0) return f < .97 ? a : b;   // any real push back -> previous floor
+  return f < .5 ? a : b;
+}
+function snapTo(t) {
+  const y0 = scrollY, y1 = Math.round(t / T_END * scrollMax());
+  if (Math.abs(y1 - y0) < 2) return;
+  if (reduce) { scrollTo(0, y1); lastY = y1; return; }
+  const dur = Math.min(1400, 560 + Math.abs(t - target) * 360);
+  const id = ++snapRun, t0 = performance.now();
+  const step = now => {
+    if (id !== snapRun) return;                 // user took over
+    const k = clamp((now - t0) / dur);
+    const e = k < .5 ? 4 * k * k * k : 1 - ((-2 * k + 2) ** 3) / 2;
+    scrollTo(0, y0 + (y1 - y0) * e);
+    if (k < 1) requestAnimationFrame(step);
+    else { snapRun++; lastY = scrollY; }
+  };
+  requestAnimationFrame(step);
+}
+const snapping = () => snapRun % 2 === 1;
+function settle() { if (!touching && !snapping()) snapTo(pickStop()); }
+function cancelSnap() { if (snapping()) snapRun++; clearTimeout(snapTimer); }
+addEventListener('scroll', () => {
+  if (snapping()) return;
+  const y = scrollY;
+  if (y !== lastY) dir = y > lastY ? 1 : -1;
+  lastY = y;
+  clearTimeout(snapTimer);
+  if (!touching) snapTimer = setTimeout(settle, 150);
+}, { passive: true });
+addEventListener('wheel', cancelSnap, { passive: true });
+addEventListener('keydown', cancelSnap);
+addEventListener('touchstart', () => { touching = true; cancelSnap(); }, { passive: true });
+const touchEnd = () => { touching = false; clearTimeout(snapTimer); snapTimer = setTimeout(settle, 200); };
+addEventListener('touchend', touchEnd, { passive: true });
+addEventListener('touchcancel', touchEnd, { passive: true });
 
 /* ---------- load entrance ---------- */
 let entered = false;
